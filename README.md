@@ -2,6 +2,8 @@
 
 A lightweight web application built with **FastAPI** and **vanilla HTML/CSS/JavaScript** to track assessment components across courses, forecast required scores on remaining weight, compute credit-weighted semester averages, and save or reload setups via JSON.
 
+Note: Hosted on a free tier—the first load after inactivity may take up to a minute to spin up.
+
 ## Features
 
 - **Course & Component Tracking:** Add or remove courses and individual assessment components (midterms, labs, assignments, end-exams) with custom weights, marks obtained, and maximum marks.
