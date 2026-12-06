@@ -1,0 +1,272 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Course Score Analyzer</title>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --card: #1e293b;
+      --border: #334155;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+      --accent-hover: #0284c7;
+      --danger: #ef4444;
+      --warn: #f59e0b;
+      --ok: #22c55e;
+    }
+    * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
+    body {
+      background: var(--bg);
+      color: var(--text);
+      margin: 0;
+      padding: 2rem 1rem;
+      display: flex;
+      justify-content: center;
+    }
+    .container { width: 100%; max-width: 900px; }
+    h1 { margin: 0 0 0.25rem; font-size: 1.75rem; }
+    p.sub { color: var(--muted); margin: 0 0 1.5rem; }
+    .course-card, .results-card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 1.25rem;
+      margin-bottom: 1rem;
+    }
+    .course-header {
+      display: grid;
+      grid-template-columns: 2fr 0.8fr 0.9fr auto;
+      gap: 0.75rem;
+      align-items: end;
+      margin-bottom: 1rem;
+    }
+    .comp-row {
+      display: grid;
+      grid-template-columns: 2fr 1fr 1fr 1fr auto;
+      gap: 0.5rem;
+      align-items: end;
+      margin-bottom: 0.5rem;
+    }
+    label { display: block; font-size: 0.78rem; color: var(--muted); margin-bottom: 0.25rem; }
+    input {
+      width: 100%;
+      padding: 0.5rem 0.65rem;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+      background: #0f172a;
+      color: var(--text);
+      font-size: 0.9rem;
+    }
+    button {
+      padding: 0.55rem 0.9rem;
+      border-radius: 6px;
+      border: none;
+      cursor: pointer;
+      font-weight: 600;
+      font-size: 0.85rem;
+    }
+    .btn-primary { background: var(--accent); color: #0f172a; }
+    .btn-primary:hover { background: var(--accent-hover); color: #fff; }
+    .btn-secondary { background: #334155; color: var(--text); }
+    .btn-danger { background: transparent; color: var(--danger); border: 1px solid var(--danger); }
+    .actions { display: flex; flex-wrap: wrap; gap: 0.6rem; margin: 1.25rem 0; }
+    .warning { color: var(--warn); font-size: 0.85rem; margin-top: 0.35rem; }
+    .target-note { color: var(--accent); font-size: 0.88rem; margin-top: 0.35rem; }
+    .metric { font-size: 1.35rem; font-weight: 700; color: var(--ok); }
+    .result-item {
+      border-top: 1px solid var(--border);
+      padding-top: 0.85rem;
+      margin-top: 0.85rem;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h1>Course Score Analyzer</h1>
+    <p class="sub">Track component scores, calculate what you need on remaining weight, and export/import JSON.</p>
+
+    <div id="courses-container"></div>
+
+    <div class="actions">
+      <button class="btn-secondary" onclick="addCourse()">+ Add Course</button>
+      <button class="btn-primary" onclick="analyze()">Analyze Scores</button>
+      <button class="btn-secondary" onclick="exportJSON()">Export JSON</button>
+      <button class="btn-secondary" onclick="document.getElementById('json-file').click()">Import JSON</button>
+      <input type="file" id="json-file" accept=".json,application/json" style="display:none;" onchange="importJSON(event)" />
+    </div>
+
+    <div id="results" class="results-card" style="display:none;"></div>
+  </div>
+
+  <script>
+    let courseCounter = 0;
+
+    function addCourse(data = null) {
+      courseCounter++;
+      const id = `course-${courseCounter}`;
+      const name = data?.name ?? "";
+      const credits = data?.credits ?? 4;
+      const targetScore = data?.target_score ?? 85;
+      const components = data?.components ?? [
+        { name: "Mid-Term", weight: 20, marks_obtained: 17, max_marks: 20 },
+        { name: "Lab / Assignments", weight: 30, marks_obtained: 26, max_marks: 30 }
+      ];
+
+      const div = document.createElement("div");
+      div.className = "course-card";
+      div.id = id;
+      div.innerHTML = `
+        <div class="course-header">
+          <div>
+            <label>Course Name</label>
+            <input type="text" class="c-name" placeholder="e.g. Mathematics for Computing 1" value="${escapeAttr(name)}" />
+          </div>
+          <div>
+            <label>Credits</label>
+            <input type="number" class="c-credits" min="1" value="${credits}" />
+          </div>
+          <div>
+            <label>Target Score (%)</label>
+            <input type="number" step="any" class="c-target" placeholder="Optional" value="${targetScore ?? ""}" />
+          </div>
+          <button class="btn-danger" onclick="document.getElementById('${id}').remove()">Remove</button>
+        </div>
+        <div class="components"></div>
+        <button class="btn-secondary" style="margin-top:0.5rem;" onclick="addComponent('${id}')">+ Add Component</button>
+      `;
+      document.getElementById("courses-container").appendChild(div);
+
+      components.forEach(c => {
+        addComponent(id, c.name, c.weight, c.marks_obtained, c.max_marks);
+      });
+    }
+
+    function addComponent(courseId, name = "", weight = 20, obtained = 0, max = 100) {
+      const container = document.querySelector(`#${courseId} .components`);
+      const row = document.createElement("div");
+      row.className = "comp-row";
+      row.innerHTML = `
+        <div>
+          <label>Component</label>
+          <input type="text" class="comp-name" placeholder="Assignment 1" value="${escapeAttr(name)}" />
+        </div>
+        <div>
+          <label>Weight (%)</label>
+          <input type="number" step="any" class="comp-weight" value="${weight}" />
+        </div>
+        <div>
+          <label>Received</label>
+          <input type="number" step="any" class="comp-got" value="${obtained}" />
+        </div>
+        <div>
+          <label>Max Marks</label>
+          <input type="number" step="any" class="comp-max" value="${max}" />
+        </div>
+        <button class="btn-danger" onclick="this.parentElement.remove()">✕</button>
+      `;
+      container.appendChild(row);
+    }
+
+    function collectPayload() {
+      const courseCards = document.querySelectorAll(".course-card");
+      const courses = Array.from(courseCards).map(card => {
+        const name = card.querySelector(".c-name").value.trim();
+        const credits = parseInt(card.querySelector(".c-credits").value, 10) || 0;
+        const rawTarget = card.querySelector(".c-target").value.trim();
+        const target_score = rawTarget === "" ? null : parseFloat(rawTarget);
+
+        const rows = card.querySelectorAll(".comp-row");
+        const components = Array.from(rows).map(r => ({
+          name: r.querySelector(".comp-name").value.trim() || "Component",
+          weight: parseFloat(r.querySelector(".comp-weight").value) || 0,
+          marks_obtained: parseFloat(r.querySelector(".comp-got").value) || 0,
+          max_marks: parseFloat(r.querySelector(".comp-max").value) || 0
+        }));
+
+        return { name, credits, target_score, components };
+      });
+      return { courses };
+    }
+
+    function exportJSON() {
+      const payload = collectPayload();
+      const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = "course-scores.json";
+      a.click();
+      URL.revokeObjectURL(url);
+    }
+
+    function importJSON(event) {
+      const file = event.target.files?.[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        try {
+          const parsed = JSON.parse(reader.result);
+          const courses = Array.isArray(parsed) ? parsed : parsed.courses;
+          if (!Array.isArray(courses)) {
+            alert("Invalid JSON: expected a 'courses' array.");
+            return;
+          }
+          document.getElementById("courses-container").innerHTML = "";
+          courses.forEach(c => addCourse(c));
+        } catch (err) {
+          alert("Could not parse JSON file: " + err.message);
+        }
+      };
+      reader.readAsText(file);
+      event.target.value = "";
+    }
+
+    async function analyze() {
+      const payload = collectPayload();
+      const res = await fetch("/analyze", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload)
+      });
+      const data = await res.json();
+
+      const resultsDiv = document.getElementById("results");
+      resultsDiv.style.display = "block";
+      resultsDiv.innerHTML = `
+        <div>Overall Credit-Weighted Semester Average (${data.total_credits} credits)</div>
+        <div class="metric">${data.semester_average}%</div>
+        ${data.courses.map(c => `
+          <div class="result-item">
+            <strong>${escapeHtml(c.name)}</strong> (${c.credits} cr)<br/>
+            Final Weighted Score: <strong>${c.final_weighted_score}%</strong> |
+            Unweighted Component Average: <strong>${c.unweighted_component_average}%</strong>
+            ${c.target_info ? `<div class="target-note">🎯 ${escapeHtml(c.target_info.target_status)}</div>` : ""}
+            ${c.warnings.map(w => `<div class="warning">⚠ ${escapeHtml(w)}</div>`).join("")}
+          </div>
+        `).join("")}
+      `;
+    }
+
+    function escapeAttr(str) {
+      return String(str).replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;");
+    }
+
+    function escapeHtml(str) {
+      return String(str).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+    }
+
+    addCourse({
+      name: "Mathematics for Computing 1",
+      credits: 4,
+      target_score: 85,
+      components: [
+        { name: "Mid-Term", weight: 20, marks_obtained: 17, max_marks: 20 },
+        { name: "Assignments & Quizzes", weight: 50, marks_obtained: 43, max_marks: 50 }
+      ]
+    });
+  </script>
+</body>
+</html>
